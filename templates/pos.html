@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}ขายหน้าร้าน POS | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Point of Sale (POS)</div>
+    <h1 class="page-title">ขายหน้าร้านและตัดสต็อกอัตโนมัติ</h1>
+    <p class="page-desc">สแกน/พิมพ์รหัส ISBN แล้วกด Enter หรือคลิกเลือกหนังสือ • ระบุเบอร์สมาชิกเพื่อสะสมและแลกแต้ม</p>
+  </div>
+  <a href="{{ url_for('orders') }}" class="btn">ดูประวัติบิลขาย</a>
+</div>
+
+<div class="pos-layout" id="pos-root"
+     data-csrf="{{ csrf_token }}"
+     data-pts-baht="{{ pts_baht }}"
+     data-pts-step="{{ pts_step }}"
+     data-pts-disc="{{ pts_discount }}">
+  <div>
+    <!-- สแกน ISBN ด่วน -->
+    <div class="card mb-3">
+      <div class="filter-bar" style="margin-bottom:10px;">
+        <input type="text" id="pos-isbn-input" class="input mono" style="flex:1;min-width:220px;"
+               placeholder="สแกนหรือพิมพ์รหัส ISBN แล้วกด Enter เพื่อเพิ่มลงตะกร้าทันที...">
+        <button type="button" id="pos-isbn-btn" class="btn btn-pink">เพิ่มจาก ISBN</button>
+      </div>
+      <form method="get" action="{{ url_for('pos') }}" class="filter-bar" style="margin-bottom:0;">
+        <input type="text" name="q" value="{{ q }}" class="input" style="flex:1;min-width:200px;" placeholder="กรองรายการหนังสือตามชื่อ / ผู้แต่ง / หมวดหมู่...">
+        <button type="submit" class="btn btn-blue">กรอง</button>
+        {% if q %}<a href="{{ url_for('pos') }}" class="btn">ทั้งหมด</a>{% endif %}
+      </form>
+    </div>
+
+    <div class="pos-grid">
+      {% for b in books %}
+      <button type="button" class="pos-item" {% if b.stock_qty <= 0 %}disabled{% endif %}
+              data-id="{{ b.book_id }}" data-title="{{ b.title }}" data-isbn="{{ b.isbn }}"
+              data-price="{{ b.price }}" data-stock="{{ b.stock_qty }}">
+        <div class="flex justify-between items-center gap-2">
+          <span class="badge {% if b.cover_accent == 'pink' %}badge-pink{% else %}badge-blue{% endif %}" style="font-size:0.68rem;">{{ b.category_name }}</span>
+          <span class="text-xs {% if b.stock_qty <= b.min_stock %}font-bold{% else %}text-muted{% endif %}" style="{% if b.stock_qty <= b.min_stock %}color:var(--danger);{% endif %}">เหลือ {{ b.stock_qty }}</span>
+        </div>
+        <div class="font-bold text-sm" style="line-height:1.3;">{{ b.title }}</div>
+        <div class="mono text-xs text-muted">{{ b.isbn }}</div>
+        <div class="font-bold" style="color:var(--pink-strong);margin-top:auto;">{{ "{:,.2f}".format(b.price) }} ฿</div>
+      </button>
+      {% else %}
+      <div class="card empty" style="grid-column:1/-1;">ไม่พบหนังสือที่ตรงกับคำค้นหา</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Cart Sidebar -->
+  <div class="card pos-cart">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="section-title" style="margin:0;">ตะกร้าขายปัจจุบัน</h2>
+      <button type="button" id="pos-clear-btn" class="btn btn-sm">ล้างตะกร้า</button>
+    </div>
+
+    <!-- เลือกสมาชิกด้วยเบอร์โทร หรือ dropdown -->
+    <div class="field">
+      <label for="pos-member-search">ค้นหาสมาชิก (เบอร์โทร / รหัสนักศึกษา / ชื่อ)</label>
+      <input type="text" id="pos-member-search" class="input" placeholder="เช่น 0812345678 หรือ 6701001">
+      <div class="suggest-list" id="pos-member-suggest"></div>
+    </div>
+    <div class="field">
+      <label for="pos-member-select">หรือเลือกจากรายชื่อสมาชิก</label>
+      <select id="pos-member-select" class="select">
+        <option value="">ลูกค้าทั่วไป (ไม่สะสมแต้ม)</option>
+        {% for m in members %}
+          <option value="{{ m.customer_id }}" data-name="{{ m.name }}" data-phone="{{ m.phone }}" data-points="{{ m.points }}">
+            {{ m.name }} — {{ m.phone }} ({{ m.points }} แต้ม)
+          </option>
+        {% endfor %}
+      </select>
+      <div class="mt-2">
+        <span id="pos-member-badge" class="badge badge-pink" style="display:none;"></span>
+      </div>
+    </div>
+
+    <div class="cart-lines" id="pos-cart-lines"></div>
+
+    <!-- แลกแต้ม -->
+    <div class="flex justify-between items-center mb-3" style="padding:10px 12px;border-radius:11px;background:var(--bg-tint-pink);">
+      <div>
+        <div class="text-xs font-bold">แลกแต้มเป็นส่วนลด</div>
+        <div class="text-xs text-muted">{{ pts_step }} แต้ม = ลด {{ pts_discount }}฿</div>
+      </div>
+      <div class="qty-box">
+        <button type="button" class="qty-btn" id="pos-redeem-minus">−</button>
+        <span id="pos-redeem-text" class="mono text-sm font-bold" style="min-width:66px;text-align:center;">0 แต้ม</span>
+        <button type="button" class="qty-btn" id="pos-redeem-plus">+</button>
+      </div>
+    </div>
+
+    <!-- รับเงิน -->
+    <div class="field">
+      <label for="pos-cash-input">รับเงินสด (บาท) — เว้นว่างได้หากรับพอดี</label>
+      <input type="number" id="pos-cash-input" class="input mono" step="0.01" min="0" placeholder="รับพอดีตามยอดสุทธิ">
+      <div class="flex gap-2 mt-2 flex-wrap">
+        <button type="button" class="btn btn-sm quick-cash" data-mode="exact">รับพอดี</button>
+        <button type="button" class="btn btn-sm quick-cash" data-val="500">500 ฿</button>
+        <button type="button" class="btn btn-sm quick-cash" data-val="1000">1,000 ฿</button>
+      </div>
+    </div>
+
+    <div class="pos-summary">
+      <div class="row"><span class="text-muted">ยอดรวมก่อนลด</span><span id="sum-subtotal" class="mono">0.00 ฿</span></div>
+      <div class="row"><span class="text-muted">ส่วนลดจากแต้ม</span><span id="sum-discount" class="mono" style="color:var(--success);">−0.00 ฿</span></div>
+      <div class="row pos-total"><span>ยอดสุทธิ</span><span id="sum-total" class="mono">0.00 ฿</span></div>
+      <div class="row text-sm"><span class="text-muted">เงินทอน</span><span id="sum-change" class="mono font-bold">0.00 ฿</span></div>
+      <div class="row text-sm"><span class="text-muted">แต้มที่จะได้รับ</span><span id="sum-earn" class="badge badge-blue">ลูกค้าทั่วไป</span></div>
+    </div>
+
+    <button type="button" id="pos-checkout-btn" class="btn btn-primary btn-block mt-3" disabled>
+      ✓ ยืนยันการขายและออกใบเสร็จ
+    </button>
+  </div>
+</div>
+
+<!-- POS Success Modal -->
+<div class="modal-backdrop" id="pos-done-modal">
+  <div class="modal" style="max-width:440px;text-align:center;">
+    <div style="font-size:2.4rem;">✅</div>
+    <h3 style="margin:6px 0 4px;">บันทึกการขายสำเร็จ!</h3>
+    <div class="text-muted text-sm mb-3">เลขที่ใบเสร็จ <strong class="mono" id="done-order-id">#</strong></div>
+    <div class="card" style="background:var(--bg-soft);text-align:left;display:grid;gap:6px;margin-bottom:16px;">
+      <div class="flex justify-between"><span>ยอดสุทธิ</span><strong class="mono" id="done-total">0.00 ฿</strong></div>
+      <div class="flex justify-between"><span>เงินทอน</span><strong class="mono" id="done-change">0.00 ฿</strong></div>
+      <div class="flex justify-between"><span>แต้มที่ได้รับ</span><strong class="mono" id="done-points">0 แต้ม</strong></div>
+    </div>
+    <div class="flex gap-2" style="justify-content:center;">
+      <a href="#" id="done-receipt-link" class="btn btn-primary">เปิด / พิมพ์ใบเสร็จ</a>
+      <button type="button" class="btn" onclick="location.reload()">ขายบิลถัดไป</button>
+    </div>
+  </div>
+</div>
+{% endblock %}

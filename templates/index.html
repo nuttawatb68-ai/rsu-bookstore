@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}แคตตาล็อกหนังสือ | {{ shop_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">Campus Bookstore &amp; POS Hub</div>
+    <h1>ค้นหาหนังสือ สั่งจองออนไลน์<br>และสะสมแต้มสมาชิกง่าย ๆ</h1>
+    <p>ค้นหาหนังสือตามชื่อเรื่อง รหัส ISBN หมวดหมู่ หรือผู้แต่ง เช็กสต็อกเรียลไทม์ พร้อมระบบขายหน้าร้าน POS สำหรับพนักงานและผู้จัดการร้าน</p>
+    <div class="flex gap-2 flex-wrap">
+      {% if current_user %}
+        {% if is_backoffice %}
+          <a href="{{ url_for('pos') }}" class="btn btn-primary">เปิดหน้าขายหน้าร้าน POS</a>
+          <a href="{{ url_for('dashboard') }}" class="btn btn-blue">ไปหน้าภาพรวมร้าน</a>
+        {% else %}
+          <a href="{{ url_for('student_portal') }}" class="btn btn-primary">ดูแต้มและการจองของฉัน ({{ current_user.points }} แต้ม)</a>
+        {% endif %}
+      {% else %}
+        <a href="{{ url_for('login') }}" class="btn btn-primary">เข้าสู่ระบบ / สมัครสมาชิก</a>
+        <a href="{{ url_for('login', mode='register') }}" class="btn btn-pink">สมัครสมาชิกนักศึกษา</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="hero-stats">
+    <div class="hero-stat"><strong>{{ total_books }} รายการ</strong>หนังสือในคลัง</div>
+    <div class="hero-stat"><strong>{{ pts_baht }}฿ = 1 แต้ม</strong>สะสมอัตโนมัติ</div>
+    <div class="hero-stat"><strong>{{ pts_step }} แต้ม</strong>ลดทันที {{ pts_discount }}฿</div>
+  </div>
+</section>
+
+<form method="get" action="{{ url_for('index') }}" class="card mb-3">
+  <div class="filter-bar" style="margin-bottom:0;">
+    <input type="text" name="q" value="{{ q }}" class="input" style="flex:2;min-width:220px;"
+           placeholder="ค้นหาชื่อหนังสือ, ISBN, หมวดหมู่, สำนักพิมพ์ หรือผู้แต่ง...">
+    <select name="category_id" class="select" style="flex:1;min-width:170px;">
+      <option value="">ทุกหมวดหมู่</option>
+      {% for c in categories %}
+        <option value="{{ c.category_id }}" {% if cat_id == c.category_id|string %}selected{% endif %}>{{ c.category_name }}</option>
+      {% endfor %}
+    </select>
+    <select name="author_id" class="select" style="flex:1;min-width:170px;">
+      <option value="">ผู้แต่งทั้งหมด</option>
+      {% for a in authors %}
+        <option value="{{ a.author_id }}" {% if author_id == a.author_id|string %}selected{% endif %}>{{ a.author_name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">ค้นหา</button>
+    {% if q or cat_id or author_id %}
+      <a href="{{ url_for('index') }}" class="btn">ล้างตัวกรอง</a>
+    {% endif %}
+  </div>
+</form>
+
+<div class="flex justify-between items-center mb-2">
+  <h2 class="section-title" style="margin:0;">รายการหนังสือ ({{ books|length }} เล่ม)</h2>
+  <span class="text-xs text-muted">สีป้ายปกปรับตามโทนพาสเทลชมพูและฟ้า ทั้งโหมดสว่างและมืด</span>
+</div>
+
+{% if books %}
+<div class="book-grid">
+  {% for b in books %}
+  <article class="book-card">
+    <div class="book-cover {{ b.cover_accent }}">
+      <div class="flex justify-between items-center gap-2">
+        <span class="badge {% if b.cover_accent == 'pink' %}badge-pink{% else %}badge-blue{% endif %}">{{ b.category_name }}</span>
+        {% if b.stock_qty <= 0 %}
+          <span class="badge badge-danger">หมด</span>
+        {% elif b.stock_qty <= b.min_stock %}
+          <span class="badge badge-warning">เหลือ {{ b.stock_qty }}</span>
+        {% else %}
+          <span class="badge badge-success">มี {{ b.stock_qty }} เล่ม</span>
+        {% endif %}
+      </div>
+      <div class="mono text-xs" style="opacity:.85;">ISBN {{ b.isbn }}</div>
+    </div>
+    <div class="book-body">
+      <h3 class="book-title">{{ b.title }}</h3>
+      <div class="book-meta">ผู้แต่ง: {{ b.authors }}</div>
+      <div class="book-meta text-xs">{{ b.pub_name }}</div>
+      {% if b.description %}
+        <div class="book-desc">{{ b.description }}</div>
+      {% endif %}
+      <div class="book-foot">
+        <span class="price">{{ "{:,.2f}".format(b.price) }} ฿</span>
+        {% if b.stock_qty <= 0 %}
+          <button type="button" class="btn btn-sm" disabled>สินค้าหมด</button>
+        {% elif current_user %}
+          <button type="button" class="btn btn-pink btn-sm"
+                  data-id="{{ b.book_id }}" data-title="{{ b.title }}" data-stock="{{ b.stock_qty }}"
+                  onclick="openReserveModal(this)">จองออนไลน์</button>
+        {% else %}
+          <a href="{{ url_for('login') }}" class="btn btn-blue btn-sm">เข้าสู่ระบบเพื่อจอง</a>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+  <div class="card empty">
+    <div class="empty-ico">🔍</div>
+    <div>ไม่พบหนังสือที่ตรงกับเงื่อนไขการค้นหา</div>
+    <a href="{{ url_for('index') }}" class="btn btn-sm mt-3">แสดงหนังสือทั้งหมด</a>
+  </div>
+{% endif %}
+
+{% if current_user %}
+<div class="modal-backdrop" id="reserve-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>จองหนังสือออนไลน์</h3>
+      <button type="button" class="modal-close" onclick="closeModal('reserve-modal')">×</button>
+    </div>
+    <form method="post" action="{{ url_for('student_reserve') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="book_id" id="res-book-id">
+      <div class="mb-3">
+        <div class="text-xs text-muted">หนังสือที่เลือก</div>
+        <div class="font-bold" id="res-book-title"></div>
+        <div class="text-xs text-muted">คงเหลือพร้อมจอง: <span id="res-book-stock">0</span> เล่ม</div>
+      </div>
+      <div class="field">
+        <label for="res-book-qty">จำนวน (เล่ม)</label>
+        <input type="number" name="quantity" id="res-book-qty" class="input" min="1" max="10" value="1" required>
+      </div>
+      <div class="field">
+        <label for="res-note">หมายเหตุถึงร้าน (ถ้ามี)</label>
+        <input type="text" name="note" id="res-note" class="input" maxlength="200" placeholder="เช่น ขอรับช่วงพักเที่ยงพรุ่งนี้">
+      </div>
+      <p class="text-xs text-muted">ระบบจะกันสต็อกให้ทันทีและออกรหัสรับหนังสือ (RSV-xxxx) สามารถชำระเงินและรับแต้มสะสมเมื่อมารับที่ร้าน</p>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn" onclick="closeModal('reserve-modal')">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">ยืนยันการจอง</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

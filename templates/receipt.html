@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}ใบเสร็จ #{{ order.order_id }} | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div>
+    <div class="eyebrow">Receipt / Tax Invoice</div>
+    <h1 class="page-title">ใบเสร็จรับเงิน #{{ order.order_id }}</h1>
+    <p class="page-desc">เลือกรูปแบบกระดาษก่อนกดพิมพ์ (A4 หรือใบเสร็จความร้อน 80mm)</p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <button type="button" id="btn-mode-a4" class="btn btn-pink btn-sm" onclick="setReceiptMode('a4')">รูปแบบ A4</button>
+    <button type="button" id="btn-mode-thermal" class="btn btn-sm" onclick="setReceiptMode('thermal')">สลิป 80mm</button>
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨️ พิมพ์ใบเสร็จ</button>
+    <a href="{{ url_for('orders' if is_backoffice else 'student_portal') }}" class="btn btn-sm">กลับ</a>
+  </div>
+</div>
+
+<div class="receipt-sheet" id="receipt-sheet">
+  {% if order.status == 'VOIDED' %}
+    <div class="receipt-void-stamp">*** บิลนี้ถูกยกเลิกแล้ว (VOIDED) ***<br><span style="font-size:0.8em;font-weight:400;">เหตุผล: {{ order.void_reason or '-' }} ({{ order.voided_at }})</span></div>
+  {% endif %}
+  <div class="receipt-head">
+    <div style="font-size:1.25em;font-weight:700;">{{ shop_name }}</div>
+    <div style="font-size:0.82em;color:#555;">{{ shop_address }}</div>
+    <div style="font-size:0.82em;color:#555;">โทร {{ shop_phone }} • เลขประจำตัวผู้เสียภาษี {{ shop_tax_id }}</div>
+    <div style="margin-top:8px;font-weight:700;">ใบเสร็จรับเงิน / RECEIPT</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:0.84em;margin-bottom:8px;">
+    <div><strong>เลขที่บิล:</strong> #{{ order.order_id }}</div>
+    <div style="text-align:right;"><strong>ช่องทาง:</strong> {{ order.order_channel }}</div>
+    <div><strong>วันที่:</strong> {{ order.order_date }}</div>
+    <div style="text-align:right;"><strong>แคชเชียร์:</strong> {{ order.staff_name or '-' }}</div>
+    <div style="grid-column:1/-1;">
+      <strong>ลูกค้า:</strong>
+      {% if order.customer_name %}{{ order.customer_name }} ({{ order.customer_phone or '-' }}){% if order.student_code %} • รหัส {{ order.student_code }}{% endif %}{% else %}ลูกค้าทั่วไป (Walk-in){% endif %}
+    </div>
+  </div>
+
+  <table class="receipt-table">
+    <thead>
+      <tr><th>รายการหนังสือ</th><th class="num">จำนวน</th><th class="num">ราคา/เล่ม</th><th class="num">รวม</th></tr>
+    </thead>
+    <tbody>
+      {% for it in items %}
+      <tr>
+        <td>
+          <div style="font-weight:600;">{{ it.title }}</div>
+          <div style="font-size:0.78em;color:#666;" class="mono">{{ it.isbn }}</div>
+        </td>
+        <td class="num">{{ it.quantity }}</td>
+        <td class="num">{{ "{:,.2f}".format(it.unit_price) }}</td>
+        <td class="num">{{ "{:,.2f}".format(it.quantity * it.unit_price) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="receipt-totals">
+    <div class="row"><span>ยอดรวมก่อนลด</span><span class="mono">{{ "{:,.2f}".format(order.subtotal) }} ฿</span></div>
+    {% if order.discount_amount > 0 %}
+      <div class="row"><span>ส่วนลด (ใช้ {{ order.points_used }} แต้ม)</span><span class="mono">−{{ "{:,.2f}".format(order.discount_amount) }} ฿</span></div>
+    {% endif %}
+    <div class="row" style="font-size:1.18em;font-weight:700;padding-top:4px;border-top:1px solid #d7d7e2;">
+      <span>ยอดสุทธิ</span><span class="mono">{{ "{:,.2f}".format(order.total_price) }} ฿</span>
+    </div>
+    <div class="row" style="font-size:0.86em;"><span>รับเงิน</span><span class="mono">{{ "{:,.2f}".format(order.cash_received) }} ฿</span></div>
+    <div class="row" style="font-size:0.86em;"><span>เงินทอน</span><span class="mono">{{ "{:,.2f}".format((order.cash_received - order.total_price) if order.cash_received > order.total_price else 0) }} ฿</span></div>
+    {% if order.customer_id %}
+      <div class="row" style="font-size:0.84em;margin-top:6px;padding-top:6px;border-top:1px dotted #ccc;">
+        <span>แต้มที่ได้รับจากบิลนี้</span><span class="mono">+{{ order.points_earned }} แต้ม</span>
+      </div>
+      <div class="row" style="font-size:0.84em;">
+        <span>แต้มสะสมคงเหลือปัจจุบัน</span><span class="mono">{{ order.current_points }} แต้ม</span>
+      </div>
+    {% endif %}
+  </div>
+
+  <div style="text-align:center;margin-top:16px;font-size:0.82em;color:#666;">
+    ขอบคุณที่อุดหนุน {{ shop_name }}<br>
+    ซื้อครบ {{ pts_baht }} บาท รับ 1 แต้ม • ครบ {{ pts_step }} แต้ม แลกส่วนลด {{ pts_discount }} บาท
+  </div>
+</div>
+{% endblock %}

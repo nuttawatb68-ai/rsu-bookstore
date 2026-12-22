@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}เข้าสู่ระบบ | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="card">
+    <div class="eyebrow" style="text-align:center;">Authentication</div>
+    <h1 class="page-title" style="text-align:center;margin-bottom:14px;">{{ shop_name }}</h1>
+
+    <div class="tab-row">
+      <button type="button" id="tab-login" class="tab-btn {% if mode != 'register' %}active{% endif %}" onclick="switchAuthTab('login')">เข้าสู่ระบบ</button>
+      <button type="button" id="tab-register" class="tab-btn {% if mode == 'register' %}active{% endif %}" onclick="switchAuthTab('register')">สมัครสมาชิกนักศึกษา</button>
+    </div>
+
+    <form id="form-login" class="auth-form{% if mode == 'register' %} auth-form-hidden{% endif %}" method="post" action="{{ url_for('login', next=request.args.get('next', '')) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="login">
+      <div class="field">
+        <label for="login-identifier">รหัสผู้ใช้ / รหัสนักศึกษา / เบอร์โทร</label>
+        <input type="text" id="login-identifier" name="identifier" class="input" required placeholder="เช่น manager, staff, 6701001 หรือเบอร์โทร">
+      </div>
+      <div class="field">
+        <label for="login-password">รหัสผ่าน</label>
+        <input type="password" id="login-password" name="password" class="input" required placeholder="กรอกรหัสผ่าน">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block mt-2">เข้าสู่ระบบ</button>
+    </form>
+
+    <form id="form-register" class="auth-form{% if mode != 'register' %} auth-form-hidden{% endif %}" method="post" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="register">
+      <div class="field">
+        <label for="reg-name">ชื่อ-นามสกุล</label>
+        <input type="text" id="reg-name" name="name" class="input" required placeholder="เช่น ณัฐพล ใจดี">
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="reg-code">รหัสนักศึกษา (ถ้ามี)</label>
+          <input type="text" id="reg-code" name="student_code" class="input" placeholder="เช่น 6701999">
+        </div>
+        <div class="field">
+          <label for="reg-phone">เบอร์โทรศัพท์</label>
+          <input type="tel" id="reg-phone" name="phone" class="input" required placeholder="08xxxxxxxx">
+        </div>
+      </div>
+      <div class="field">
+        <label for="reg-pw">ตั้งรหัสผ่าน (อย่างน้อย 4 ตัวอักษร)</label>
+        <input type="password" id="reg-pw" name="password" class="input" minlength="4" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block mt-2">สร้างบัญชีสมาชิก</button>
+    </form>
+
+    
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}สมาชิกและแต้มสะสม | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Members &amp; Loyalty Points</div>
+    <h1 class="page-title">สมาชิกและอันดับลูกค้าประจำ</h1>
+    <p class="page-desc">ค้นหาสมาชิกจากเบอร์โทร/รหัสนักศึกษา/ชื่อ • เรียงลำดับตามยอดซื้อสะสมและแต้ม</p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <a href="{{ url_for('export_csv', report_type='customers') }}" class="btn btn-blue btn-sm">ส่งออก CSV</a>
+    <button type="button" class="btn btn-primary btn-sm" onclick="openCustomerModal(null)">+ เพิ่มสมาชิกใหม่</button>
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('customers') }}" class="card mb-3">
+  <div class="filter-bar" style="margin-bottom:0;">
+    <input type="text" name="q" value="{{ q }}" class="input" style="flex:1;" placeholder="ค้นหาชื่อ, เบอร์โทรศัพท์ หรือรหัสนักศึกษา...">
+    <button type="submit" class="btn btn-primary btn-sm">ค้นหา</button>
+    {% if q %}<a href="{{ url_for('customers') }}" class="btn btn-sm">ล้าง</a>{% endif %}
+  </div>
+</form>
+
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead>
+        <tr><th>#</th><th>รหัสนักศึกษา</th><th>ชื่อ-นามสกุล</th><th>เบอร์โทร</th><th class="num">จำนวนบิล</th><th class="num">ยอดซื้อสะสม</th><th class="num">แต้มคงเหลือ</th><th style="text-align:right;">จัดการ</th></tr>
+      </thead>
+      <tbody>
+        {% for c in customers %}
+        <tr>
+          <td class="mono text-muted">{{ loop.index }}</td>
+          <td class="mono">{{ c.student_code or '-' }}</td>
+          <td class="font-bold">{{ c.name }}</td>
+          <td class="mono text-sm">{{ c.phone }}</td>
+          <td class="num">{{ c.order_count }}</td>
+          <td class="num mono font-bold">{{ "{:,.2f}".format(c.lifetime_spent) }} ฿</td>
+          <td class="num"><span class="badge badge-pink">{{ c.points }} แต้ม</span></td>
+          <td style="text-align:right;">
+            <button type="button" class="btn btn-blue btn-sm"
+                    data-id="{{ c.customer_id }}" data-name="{{ c.name }}" data-phone="{{ c.phone }}"
+                    data-code="{{ c.student_code or '' }}" data-points="{{ c.points }}"
+                    onclick="openCustomerModal(this)">แก้ไข</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">ไม่พบข้อมูลสมาชิก</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="customer-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="cust-modal-title">เพิ่มสมาชิกใหม่</h3>
+      <button type="button" class="modal-close" onclick="closeModal('customer-modal')">×</button>
+    </div>
+    <form method="post" action="{{ url_for('customers_save') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="customer_id" id="cm-id">
+      <div class="field">
+        <label>ชื่อ-นามสกุล</label>
+        <input type="text" name="name" id="cm-name" class="input" required>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>เบอร์โทรศัพท์</label>
+          <input type="tel" name="phone" id="cm-phone" class="input" required>
+        </div>
+        <div class="field">
+          <label>รหัสนักศึกษา (ถ้ามี)</label>
+          <input type="text" name="student_code" id="cm-code" class="input">
+        </div>
+      </div>
+      <div class="form-row">
+        {% if is_manager %}
+        <div class="field">
+          <label>แต้มสะสม (ปรับได้เฉพาะผู้จัดการ)</label>
+          <input type="number" name="points" id="cm-points" class="input" min="0" value="0">
+        </div>
+        {% endif %}
+        <div class="field">
+          <label>รหัสผ่าน (เว้นว่างถ้าไม่เปลี่ยน / เริ่มต้น student1234)</label>
+          <input type="password" name="password" id="cm-password" class="input" minlength="4">
+        </div>
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn" onclick="closeModal('customer-modal')">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

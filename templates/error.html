@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — {{ title }} | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:520px;margin:48px auto;text-align:center;padding:38px 28px;">
+  <div class="eyebrow">Error {{ code }}</div>
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="page-desc mt-2">{{ message or "ไม่สามารถดำเนินการตามคำขอนี้ได้ในขณะนี้" }}</p>
+  <div class="flex gap-2 justify-between mt-4" style="justify-content:center;">
+    <a href="{{ url_for('index') }}" class="btn btn-primary">กลับหน้าแรก</a>
+    <button type="button" class="btn" onclick="history.back()">ย้อนกลับ</button>
+  </div>
+</div>
+{% endblock %}

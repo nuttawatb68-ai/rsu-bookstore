@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}พื้นที่นักศึกษา | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Student &amp; Member Portal</div>
+    <h1 class="page-title">สวัสดี, {{ current_user.name }}</h1>
+    <p class="page-desc">ตรวจสอบแต้มสะสม ประวัติการสั่งซื้อ ใบเสร็จ และติดตามการจองหนังสือออนไลน์</p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <button type="button" class="btn" onclick="openModal('profile-modal')">แก้ไขข้อมูลส่วนตัว</button>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">เลือกจองหนังสือเพิ่ม</a>
+  </div>
+</div>
+
+<div class="grid grid-asym mb-3">
+  <div class="member-card">
+    <div class="flex justify-between items-center flex-wrap gap-2">
+      <div>
+        <div class="text-xs" style="opacity:.85;">บัตรสมาชิกดิจิทัล • {{ shop_name }}</div>
+        <div class="font-bold" style="font-size:1.18rem;">{{ current_user.name }}</div>
+        <div class="mono text-xs" style="opacity:.85;">
+          รหัส: {{ current_user.student_code or '-' }} • โทร: {{ current_user.phone }}
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div class="text-xs" style="opacity:.85;">แต้มสะสมคงเหลือ</div>
+        <div style="font-size:2.3rem;font-weight:700;line-height:1;">{{ current_user.points }}</div>
+        <div class="text-xs">แลกได้ตอนนี้ <strong>{{ redeemable_baht }} ฿</strong></div>
+      </div>
+    </div>
+    <div>
+      <div class="flex justify-between text-xs mb-2">
+        <span>ความคืบหน้าสู่ส่วนลด {{ pts_discount }}฿ ถัดไป (ครบ {{ pts_step }} แต้ม)</span>
+        <span>อีก {{ pts_to_next }} แต้ม</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:{{ next_discount_progress }}%;"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">จองหนังสือด่วน</h2>
+    <form method="post" action="{{ url_for('student_reserve') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label>เลือกหนังสือที่มีในคลัง</label>
+        <select name="book_id" class="select" required>
+          <option value="">-- เลือกหนังสือ --</option>
+          {% for b in available_books %}
+            <option value="{{ b.book_id }}">{{ b.title }} ({{ "{:,.0f}".format(b.price) }}฿ • เหลือ {{ b.stock_qty }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>จำนวน</label>
+          <input type="number" name="quantity" class="input" min="1" max="10" value="1" required>
+        </div>
+        <div class="field">
+          <label>หมายเหตุ</label>
+          <input type="text" name="note" class="input" placeholder="เวลามารับหนังสือ">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-pink btn-block">ยืนยันการจอง</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">รายการจองของฉัน ({{ reservations|length }})</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead>
+          <tr><th>รหัสรับ</th><th>หนังสือ</th><th class="num">จำนวน</th><th>สถานะ</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for r in reservations %}
+          <tr>
+            <td class="mono font-bold">{{ r.pickup_code }}</td>
+            <td>
+              <div class="font-bold text-sm">{{ r.title }}</div>
+              <div class="text-xs text-muted">{{ r.reserve_date }}</div>
+            </td>
+            <td class="num">{{ r.quantity }}</td>
+            <td>
+              {% if r.status == 'READY' %}<span class="badge badge-success">{{ status_labels[r.status] }}</span>
+              {% elif r.status == 'PENDING' %}<span class="badge badge-warning">{{ status_labels[r.status] }}</span>
+              {% elif r.status == 'COMPLETED' %}<span class="badge badge-blue">{{ status_labels[r.status] }}</span>
+              {% else %}<span class="badge badge-muted">{{ status_labels[r.status] }}</span>{% endif %}
+            </td>
+            <td style="text-align:right;">
+              {% if r.status in ('PENDING', 'READY') %}
+                <form method="post" action="{{ url_for('student_cancel_reservation', res_id=r.reservation_id) }}" onsubmit="return confirm('ต้องการยกเลิกการจองนี้และคืนสต็อกใช่หรือไม่?');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" class="btn btn-danger btn-sm">ยกเลิก</button>
+                </form>
+              {% elif r.order_id %}
+                <a href="{{ url_for('receipt', order_id=r.order_id) }}" class="btn btn-sm">ใบเสร็จ</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="empty">ยังไม่มีประวัติการจองหนังสือ</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">ประวัติการสั่งซื้อ ({{ orders|length }} บิล)</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead>
+          <tr><th>บิล #</th><th>วันที่</th><th class="num">ยอดสุทธิ</th><th class="num">แต้ม</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+          <tr class="{% if o.status == 'VOIDED' %}row-void{% endif %}">
+            <td class="mono font-bold">#{{ o.order_id }}</td>
+            <td>
+              <div class="text-sm">{{ o.order_date }}</div>
+              <div class="text-xs text-muted">{{ o.order_channel }} • {{ o.item_count }} รายการ{% if o.status == 'VOIDED' %} • ยกเลิกแล้ว{% endif %}</div>
+            </td>
+            <td class="num font-bold">{{ "{:,.2f}".format(o.total_price) }} ฿</td>
+            <td class="num">
+              {% if o.points_used %}<div class="text-xs" style="color:var(--danger);">-{{ o.points_used }}</div>{% endif %}
+              {% if o.points_earned %}<div class="text-xs" style="color:var(--success);">+{{ o.points_earned }}</div>{% endif %}
+            </td>
+            <td style="text-align:right;">
+              <a href="{{ url_for('receipt', order_id=o.order_id) }}" class="btn btn-blue btn-sm">ใบเสร็จ</a>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="empty">ยังไม่มีประวัติการซื้อหนังสือ</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Profile Modal -->
+<div class="modal-backdrop" id="profile-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>แก้ไขข้อมูลส่วนตัว</h3>
+      <button type="button" class="modal-close" onclick="closeModal('profile-modal')">×</button>
+    </div>
+    <form method="post" action="{{ url_for('student_profile_update') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label>ชื่อ-นามสกุล</label>
+        <input type="text" name="name" class="input" value="{{ current_user.name }}" required>
+      </div>
+      <div class="field">
+        <label>เบอร์โทรศัพท์</label>
+        <input type="tel" name="phone" class="input" value="{{ current_user.phone }}" required>
+      </div>
+      <div class="field">
+        <label>รหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)</label>
+        <input type="password" name="new_password" class="input" minlength="4" placeholder="อย่างน้อย 4 ตัวอักษร">
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn" onclick="closeModal('profile-modal')">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

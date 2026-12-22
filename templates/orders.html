@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}ประวัติบิลขาย | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Orders &amp; Billing</div>
+    <h1 class="page-title">ประวัติบิลขายและการยกเลิกบิล</h1>
+    <p class="page-desc">ค้นหาเลขที่บิล ชื่อ หรือเบอร์โทรสมาชิก • พิมพ์ใบเสร็จย้อนหลัง{% if is_manager %} • ผู้จัดการสามารถยกเลิกบิลเพื่อคืนสต็อกและแต้มได้{% endif %}</p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <a href="{{ url_for('export_csv', report_type='sales') }}" class="btn btn-blue btn-sm">ส่งออก CSV</a>
+    <a href="{{ url_for('pos') }}" class="btn btn-primary btn-sm">+ ขายหน้าร้าน POS</a>
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('orders') }}" class="card mb-3">
+  <div class="filter-bar" style="margin-bottom:0;">
+    <input type="text" name="q" value="{{ q }}" class="input" style="flex:2;min-width:210px;" placeholder="เลขที่บิล, ชื่อ, รหัสนักศึกษา หรือเบอร์โทร...">
+    <select name="status" class="select" style="flex:1;min-width:160px;">
+      <option value="">ทุกสถานะ</option>
+      <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>สำเร็จ (COMPLETED)</option>
+      <option value="VOIDED" {% if status_filter == 'VOIDED' %}selected{% endif %}>ยกเลิกแล้ว (VOIDED)</option>
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm">ค้นหา</button>
+    {% if q or status_filter %}<a href="{{ url_for('orders') }}" class="btn btn-sm">ล้าง</a>{% endif %}
+  </div>
+</form>
+
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>บิล #</th><th>วันที่-เวลา</th><th>ลูกค้า</th><th>ช่องทาง</th>
+          <th class="num">จำนวนเล่ม</th><th class="num">ยอดสุทธิ</th><th>สถานะ</th><th style="text-align:right;">จัดการ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+        <tr class="{% if o.status == 'VOIDED' %}row-void{% endif %}">
+          <td class="mono font-bold">#{{ o.order_id }}</td>
+          <td class="text-sm">{{ o.order_date }}</td>
+          <td>
+            <div class="font-bold text-sm">{{ o.customer_name or 'ลูกค้าทั่วไป' }}</div>
+            {% if o.customer_phone %}<div class="mono text-xs text-muted">{{ o.customer_phone }}</div>{% endif %}
+          </td>
+          <td><span class="badge {% if o.order_channel == 'ONLINE' %}badge-pink{% else %}badge-blue{% endif %}">{{ o.order_channel }}</span></td>
+          <td class="num">{{ o.qty_total }}</td>
+          <td class="num font-bold mono">{{ "{:,.2f}".format(o.total_price) }} ฿</td>
+          <td>
+            {% if o.status == 'COMPLETED' %}<span class="badge badge-success">COMPLETED</span>
+            {% else %}<span class="badge badge-danger" title="{{ o.void_reason or '' }}">VOIDED</span>{% endif %}
+          </td>
+          <td>
+            <div class="flex gap-2" style="justify-content:flex-end;">
+              <a href="{{ url_for('receipt', order_id=o.order_id) }}" class="btn btn-sm">ใบเสร็จ</a>
+              {% if is_manager and o.status == 'COMPLETED' %}
+                <button type="button" class="btn btn-danger btn-sm" onclick="openVoidModal({{ o.order_id }})">ยกเลิกบิล</button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">ไม่พบบิลขาย</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if is_manager %}
+<div class="modal-backdrop" id="void-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>ยืนยันยกเลิกบิลขาย <span class="mono" id="void-order-id"></span></h3>
+      <button type="button" class="modal-close" onclick="closeModal('void-modal')">×</button>
+    </div>
+    <form method="post" id="void-form" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p class="text-sm text-muted">เมื่อยกเลิกบิล ระบบจะ <strong>คืนสต็อกหนังสือทั้งหมดในบิล</strong> และ <strong>ปรับคืนแต้มสะสมของสมาชิก</strong> โดยเก็บประวัติบิลเป็นสถานะ VOIDED</p>
+      <div class="field">
+        <label>เหตุผลการยกเลิก</label>
+        <input type="text" name="reason" class="input" required placeholder="เช่น ลูกค้าเปลี่ยนใจ / คีย์รายการผิด">
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn" onclick="closeModal('void-modal')">ปิด</button>
+        <button type="submit" class="btn btn-danger">ยืนยันยกเลิกบิล</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

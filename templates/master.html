@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}จัดการข้อมูลหลัก | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Master Data (Manager Only)</div>
+    <h1 class="page-title">จัดการหมวดหมู่ สำนักพิมพ์ และผู้แต่ง</h1>
+    <p class="page-desc">ดูแลตารางอ้างอิง Category, Publisher และ Author ของฐานข้อมูลหลัก (ป้องกันการลบหากยังมีหนังสือผูกอยู่)</p>
+  </div>
+  <a href="{{ url_for('books') }}" class="btn">กลับหน้าคลังหนังสือ</a>
+</div>
+
+<div class="grid grid-3">
+  <!-- Categories -->
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">หมวดหมู่ ({{ categories|length }})</h2>
+      <button type="button" class="btn btn-pink btn-sm" onclick="openMasterModal('category','หมวดหมู่','','')">+ เพิ่ม</button>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <tbody>
+          {% for c in categories %}
+          <tr>
+            <td>
+              <div class="font-bold text-sm">{{ c.category_name }}</div>
+              <div class="text-xs text-muted">{{ c.book_count }} เล่ม</div>
+            </td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button type="button" class="btn btn-sm" data-name="{{ c.category_name }}" onclick="openMasterModal('category','หมวดหมู่','{{ c.category_id }}',this.dataset.name)">แก้</button>
+              <form method="post" action="{{ url_for('master_delete', entity='category', item_id=c.category_id) }}" style="display:inline;" onsubmit="return confirm('ลบหมวดหมู่นี้?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-danger btn-sm">ลบ</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Publishers -->
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">สำนักพิมพ์ ({{ publishers|length }})</h2>
+      <button type="button" class="btn btn-blue btn-sm" onclick="openMasterModal('publisher','สำนักพิมพ์','','')">+ เพิ่ม</button>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <tbody>
+          {% for p in publishers %}
+          <tr>
+            <td>
+              <div class="font-bold text-sm">{{ p.pub_name }}</div>
+              <div class="text-xs text-muted">{{ p.book_count }} เล่ม</div>
+            </td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button type="button" class="btn btn-sm" data-name="{{ p.pub_name }}" onclick="openMasterModal('publisher','สำนักพิมพ์','{{ p.pub_id }}',this.dataset.name)">แก้</button>
+              <form method="post" action="{{ url_for('master_delete', entity='publisher', item_id=p.pub_id) }}" style="display:inline;" onsubmit="return confirm('ลบสำนักพิมพ์นี้?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-danger btn-sm">ลบ</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Authors -->
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">ผู้แต่ง ({{ authors|length }})</h2>
+      <button type="button" class="btn btn-pink btn-sm" onclick="openMasterModal('author','ผู้แต่ง','','')">+ เพิ่ม</button>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <tbody>
+          {% for a in authors %}
+          <tr>
+            <td>
+              <div class="font-bold text-sm">{{ a.author_name }}</div>
+              <div class="text-xs text-muted">{{ a.book_count }} เล่ม</div>
+            </td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button type="button" class="btn btn-sm" data-name="{{ a.author_name }}" onclick="openMasterModal('author','ผู้แต่ง','{{ a.author_id }}',this.dataset.name)">แก้</button>
+              <form method="post" action="{{ url_for('master_delete', entity='author', item_id=a.author_id) }}" style="display:inline;" onsubmit="return confirm('ลบผู้แต่งนี้?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-danger btn-sm">ลบ</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="master-modal">
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-head">
+      <h3 id="master-modal-title">จัดการข้อมูลหลัก</h3>
+      <button type="button" class="modal-close" onclick="closeModal('master-modal')">×</button>
+    </div>
+    <form method="post" id="master-form" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" id="mm-id">
+      <div class="field">
+        <label>ชื่อรายการ</label>
+        <input type="text" name="name" id="mm-name" class="input" required>
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn" onclick="closeModal('master-modal')">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

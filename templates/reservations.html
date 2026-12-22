@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}จัดการการจองออนไลน์ | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Online Reservations</div>
+    <h1 class="page-title">จัดการรายการจองหนังสือออนไลน์</h1>
+    <p class="page-desc">เมื่อนักศึกษามารับหนังสือ กด "ปิดการขาย" เพื่อออกใบเสร็จและคำนวณแต้มสะสมทันที (สต็อกถูกกันไว้ตั้งแต่ตอนจอง)</p>
+  </div>
+</div>
+
+<div class="flex gap-2 flex-wrap mb-3">
+  <a href="{{ url_for('reservations') }}" class="btn btn-sm {% if not status_filter %}btn-primary{% endif %}">ทั้งหมด</a>
+  {% for code, lbl in status_labels.items() %}
+    <a href="{{ url_for('reservations', status=code) }}" class="btn btn-sm {% if status_filter == code %}btn-primary{% endif %}">{{ lbl }}</a>
+  {% endfor %}
+</div>
+
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead>
+        <tr><th>รหัสรับ</th><th>ผู้จอง</th><th>หนังสือ</th><th class="num">ยอด</th><th>สถานะ</th><th style="text-align:right;">ดำเนินการ</th></tr>
+      </thead>
+      <tbody>
+        {% for r in reservations %}
+        <tr>
+          <td class="mono font-bold">{{ r.pickup_code }}</td>
+          <td>
+            <div class="font-bold text-sm">{{ r.customer_name }}</div>
+            <div class="text-xs text-muted mono">{{ r.student_code or '-' }} • {{ r.phone }} • {{ r.points }} แต้ม</div>
+          </td>
+          <td>
+            <div class="font-bold text-sm">{{ r.title }}</div>
+            <div class="text-xs text-muted">จำนวน {{ r.quantity }} เล่ม • {{ r.reserve_date }}{% if r.note %} • "{{ r.note }}"{% endif %}</div>
+          </td>
+          <td class="num font-bold mono">{{ "{:,.2f}".format(r.price * r.quantity) }} ฿</td>
+          <td>
+            {% if r.status == 'READY' %}<span class="badge badge-success">{{ status_labels[r.status] }}</span>
+            {% elif r.status == 'PENDING' %}<span class="badge badge-warning">{{ status_labels[r.status] }}</span>
+            {% elif r.status == 'COMPLETED' %}<span class="badge badge-blue">{{ status_labels[r.status] }}</span>
+            {% else %}<span class="badge badge-muted">{{ status_labels[r.status] }}</span>{% endif %}
+          </td>
+          <td>
+            <div class="flex gap-2" style="justify-content:flex-end;flex-wrap:wrap;">
+              {% if r.status == 'PENDING' %}
+                <form method="post" action="{{ url_for('reservation_action', res_id=r.reservation_id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="action" value="ready">
+                  <button type="submit" class="btn btn-blue btn-sm">พร้อมรับ</button>
+                </form>
+              {% endif %}
+              {% if r.status in ('PENDING', 'READY') %}
+                <form method="post" action="{{ url_for('reservation_action', res_id=r.reservation_id) }}" class="flex gap-2 items-center">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="action" value="complete">
+                  {% if r.points >= pts_step %}
+                    <select name="redeem_points" class="select" style="width:auto;padding:5px 8px;font-size:0.78rem;">
+                      <option value="0">ไม่แลกแต้ม</option>
+                      {% set max_use = (r.points // pts_step) * pts_step %}
+                      {% for p in range(pts_step, max_use + 1, pts_step) %}
+                        <option value="{{ p }}">แลก {{ p }} แต้ม (-{{ (p // pts_step) * pts_discount }}฿)</option>
+                      {% endfor %}
+                    </select>
+                  {% endif %}
+                  <button type="submit" class="btn btn-success btn-sm">ปิดการขาย</button>
+                </form>
+                <form method="post" action="{{ url_for('reservation_action', res_id=r.reservation_id) }}" onsubmit="return confirm('ยกเลิกการจองและคืนสต็อก?');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="action" value="cancel">
+                  <button type="submit" class="btn btn-danger btn-sm">ยกเลิก</button>
+                </form>
+              {% elif r.order_id %}
+                <a href="{{ url_for('receipt', order_id=r.order_id) }}" class="btn btn-sm">ใบเสร็จ #{{ r.order_id }}</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">ไม่มีรายการจองตามตัวกรองนี้</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}คลังหนังสือและสต็อก | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Inventory Management</div>
+    <h1 class="page-title">คลังหนังสือและแจ้งเตือนสต็อก</h1>
+    <p class="page-desc">
+      {% if is_manager %}
+        ผู้จัดการร้าน: เพิ่ม แก้ไข ลบหนังสือ และเติมสต็อกได้เต็มรูปแบบ
+      {% else %}
+        พนักงานขาย: ดูข้อมูลคลังหนังสือและสถานะสต็อกได้ (การแก้ไขและเติมสต็อกสงวนสิทธิ์ผู้จัดการร้าน)
+      {% endif %}
+    </p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <a href="{{ url_for('export_csv', report_type='inventory') }}" class="btn btn-blue btn-sm">ส่งออก CSV</a>
+    {% if is_manager %}
+      <a href="{{ url_for('master_data') }}" class="btn btn-sm">จัดการหมวด/สำนักพิมพ์/ผู้แต่ง</a>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openBookModal(null)">+ เพิ่มหนังสือใหม่</button>
+    {% endif %}
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('books') }}" class="card mb-3">
+  <div class="filter-bar" style="margin-bottom:0;">
+    <input type="text" name="q" value="{{ q }}" class="input" style="flex:2;min-width:210px;" placeholder="ค้นหาชื่อหนังสือ, ISBN, ผู้แต่ง, สำนักพิมพ์...">
+    <select name="category_id" class="select" style="flex:1;min-width:170px;">
+      <option value="">ทุกหมวดหมู่</option>
+      {% for c in categories %}
+        <option value="{{ c.category_id }}" {% if cat_id == c.category_id|string %}selected{% endif %}>{{ c.category_name }}</option>
+      {% endfor %}
+    </select>
+    <label class="flex items-center gap-2 text-sm" style="white-space:nowrap;cursor:pointer;">
+      <input type="checkbox" name="low" value="1" {% if low_only %}checked{% endif %}> เฉพาะใกล้หมดสต็อก
+    </label>
+    <button type="submit" class="btn btn-primary btn-sm">ค้นหา</button>
+    {% if q or cat_id or low_only %}<a href="{{ url_for('books') }}" class="btn btn-sm">ล้าง</a>{% endif %}
+  </div>
+</form>
+
+<div class="card card-flush">
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>ISBN / ชื่อหนังสือ</th>
+          <th>หมวดหมู่ / สำนักพิมพ์</th>
+          <th>ผู้แต่ง</th>
+          <th class="num">ราคา</th>
+          <th class="num">สต็อก / ขั้นต่ำ</th>
+          {% if is_manager %}<th style="text-align:right;">จัดการ</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in books %}
+        <tr class="{% if b.stock_qty <= b.min_stock %}row-low{% endif %}">
+          <td>
+            <div class="font-bold">{{ b.title }}</div>
+            <div class="mono text-xs text-muted">{{ b.isbn }}</div>
+          </td>
+          <td>
+            <div><span class="badge {% if b.cover_accent == 'pink' %}badge-pink{% else %}badge-blue{% endif %}">{{ b.category_name }}</span></div>
+            <div class="text-xs text-muted mt-2">{{ b.pub_name }}</div>
+          </td>
+          <td class="text-sm">{{ b.authors }}</td>
+          <td class="num font-bold mono">{{ "{:,.2f}".format(b.price) }}</td>
+          <td class="num">
+            {% if b.stock_qty <= 0 %}
+              <span class="badge badge-danger">หมด (0 / {{ b.min_stock }})</span>
+            {% elif b.stock_qty <= b.min_stock %}
+              <span class="badge badge-warning">ใกล้หมด ({{ b.stock_qty }} / {{ b.min_stock }})</span>
+            {% else %}
+              <span class="badge badge-success">{{ b.stock_qty }} / {{ b.min_stock }}</span>
+            {% endif %}
+          </td>
+          {% if is_manager %}
+          <td>
+            <div class="flex gap-2" style="justify-content:flex-end;flex-wrap:wrap;">
+              <form method="post" action="{{ url_for('books_restock', book_id=b.book_id) }}" class="flex gap-2 items-center">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="number" name="add_qty" value="5" min="1" max="10000" class="input" style="width:62px;padding:5px 7px;font-size:0.8rem;">
+                <button type="submit" class="btn btn-success btn-sm" title="เติมสต็อก">+เติม</button>
+              </form>
+              <button type="button" class="btn btn-blue btn-sm"
+                      data-id="{{ b.book_id }}" data-title="{{ b.title }}" data-isbn="{{ b.isbn }}"
+                      data-price="{{ b.price }}" data-stock="{{ b.stock_qty }}" data-min="{{ b.min_stock }}"
+                      data-cat="{{ b.category_name }}" data-pub="{{ b.pub_name }}"
+                      data-authors="{{ b.authors }}" data-desc="{{ b.description or '' }}" data-accent="{{ b.cover_accent }}"
+                      onclick="openBookModal(this)">แก้ไข</button>
+              <form method="post" action="{{ url_for('books_delete', book_id=b.book_id) }}" onsubmit="return confirm('ยืนยันลบหนังสือเล่มนี้?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-danger btn-sm">ลบ</button>
+              </form>
+            </div>
+          </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ 6 if is_manager else 5 }}" class="empty">ไม่พบข้อมูลหนังสือ</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if is_manager %}
+<div class="modal-backdrop" id="book-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="book-modal-title">เพิ่มหนังสือใหม่</h3>
+      <button type="button" class="modal-close" onclick="closeModal('book-modal')">×</button>
+    </div>
+    <form method="post" action="{{ url_for('books_save') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="book_id" id="bm-id">
+      <div class="field">
+        <label>ชื่อหนังสือ</label>
+        <input type="text" name="title" id="bm-title" class="input" required>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>รหัส ISBN</label>
+          <input type="text" name="isbn" id="bm-isbn" class="input mono" required placeholder="978-616-...">
+        </div>
+        <div class="field">
+          <label>ราคา (บาท)</label>
+          <input type="number" name="price" id="bm-price" class="input" step="0.01" min="0" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>สต็อกคงเหลือ</label>
+          <input type="number" name="stock_qty" id="bm-stock" class="input" min="0" value="10" required>
+        </div>
+        <div class="field">
+          <label>เกณฑ์เตือนขั้นต่ำ (min_stock)</label>
+          <input type="number" name="min_stock" id="bm-min" class="input" min="0" value="5" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>หมวดหมู่ (พิมพ์ใหม่ได้อัตโนมัติ)</label>
+          <input type="text" name="category_name" id="bm-cat" list="cat-list" class="input" required>
+          <datalist id="cat-list">{% for c in categories %}<option value="{{ c.category_name }}">{% endfor %}</datalist>
+        </div>
+        <div class="field">
+          <label>สำนักพิมพ์ (พิมพ์ใหม่ได้อัตโนมัติ)</label>
+          <input type="text" name="pub_name" id="bm-pub" list="pub-list" class="input" required>
+          <datalist id="pub-list">{% for p in publishers %}<option value="{{ p.pub_name }}">{% endfor %}</datalist>
+        </div>
+      </div>
+      <div class="field">
+        <label>ผู้แต่ง (หลายคนคั่นด้วยเครื่องหมายจุลภาค , )</label>
+        <input type="text" name="authors_raw" id="bm-authors" class="input" placeholder="เช่น ผู้แต่ง A, ผู้แต่ง B">
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>โทนสีปก</label>
+          <select name="cover_accent" id="bm-accent" class="select">
+            <option value="pink">ชมพูพาสเทล (Pink)</option>
+            <option value="blue">ฟ้าพาสเทล (Blue)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>คำอธิบายย่อ</label>
+        <textarea name="description" id="bm-desc" class="textarea"></textarea>
+      </div>
+      <div class="flex gap-2 mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn" onclick="closeModal('book-modal')">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">บันทึกหนังสือ</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

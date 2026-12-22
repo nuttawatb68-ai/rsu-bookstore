@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}รายงาน SQL &amp; ส่งออก CSV | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Data Processing &amp; SQL Queries</div>
+    <h1 class="page-title">รายงานสรุปผล SQL &amp; ส่งออก CSV</h1>
+    <p class="page-desc">ครบทั้ง 3 คำสั่ง SQL หลัก: ยอดขายหนังสือ/หมวดหมู่ • หนังสือใกล้หมดสต็อก • อันดับลูกค้าประจำ (ไฟล์ CSV รองรับภาษาไทยใน Excel)</p>
+  </div>
+  <div class="flex gap-2 flex-wrap no-print">
+    <a href="{{ url_for('export_csv', report_type='sales') }}" class="btn btn-blue btn-sm">CSV ยอดขาย</a>
+    <a href="{{ url_for('export_csv', report_type='category_sales') }}" class="btn btn-pink btn-sm">CSV หมวดหมู่</a>
+    <a href="{{ url_for('export_csv', report_type='inventory') }}" class="btn btn-sm">CSV คลังหนังสือ</a>
+    <a href="{{ url_for('export_csv', report_type='customers') }}" class="btn btn-sm">CSV สมาชิก</a>
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">พิมพ์รายงาน</button>
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('reports') }}" class="card mb-3 no-print">
+  <div class="filter-bar" style="margin-bottom:0;">
+    <div class="flex items-center gap-2">
+      <label class="text-sm text-muted">ตั้งแต่วันที่</label>
+      <input type="date" name="from" value="{{ date_from }}" class="input" style="width:auto;">
+    </div>
+    <div class="flex items-center gap-2">
+      <label class="text-sm text-muted">ถึงวันที่</label>
+      <input type="date" name="to" value="{{ date_to }}" class="input" style="width:auto;">
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">กรองช่วงเวลา</button>
+    {% if date_from or date_to %}<a href="{{ url_for('reports') }}" class="btn btn-sm">ล้าง</a>{% endif %}
+  </div>
+</form>
+
+<div class="grid grid-4 mb-3">
+  <div class="kpi"><div class="kpi-label">จำนวนบิลสำเร็จ</div><div class="kpi-val">{{ summary.cnt }}</div></div>
+  <div class="kpi blue"><div class="kpi-label">ยอดขายก่อนลด</div><div class="kpi-val">{{ "{:,.2f}".format(summary.gross) }} ฿</div></div>
+  <div class="kpi pink"><div class="kpi-label">ส่วนลดจากแต้มรวม</div><div class="kpi-val">{{ "{:,.2f}".format(summary.discount) }} ฿</div></div>
+  <div class="kpi"><div class="kpi-label">ยอดขายสุทธิ</div><div class="kpi-val">{{ "{:,.2f}".format(summary.net) }} ฿</div><div class="kpi-sub">แจกแต้มรวม {{ summary.pts_earned }} แต้ม</div></div>
+</div>
+
+<!-- Query 1 & 1.1: Best-selling books + Category sales breakdown -->
+<div class="grid grid-asym mb-3">
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">1. หนังสือขายดี (JOIN, GROUP BY, SUM)</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead><tr><th>#</th><th>หนังสือ</th><th>หมวดหมู่</th><th class="num">ขายได้ (เล่ม)</th><th class="num">ยอดขาย (฿)</th></tr></thead>
+        <tbody>
+          {% for b in top_books %}
+          <tr>
+            <td class="mono text-muted">{{ loop.index }}</td>
+            <td><div class="font-bold text-sm">{{ b.title }}</div><div class="mono text-xs text-muted">{{ b.isbn }}</div></td>
+            <td><span class="badge badge-blue">{{ b.category_name }}</span></td>
+            <td class="num font-bold">{{ b.sold_qty }}</td>
+            <td class="num mono font-bold">{{ "{:,.2f}".format(b.revenue) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="empty">ยังไม่มีข้อมูลการขายในช่วงเวลานี้</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">1.1 ยอดขายแยกตามหมวดหมู่</h2>
+    {% set max_cat = namespace(v=1) %}
+    {% for c in category_sales %}{% if c.revenue > max_cat.v %}{% set max_cat.v = c.revenue %}{% endif %}{% endfor %}
+    {% if category_sales %}
+    <div class="hbar-list">
+      {% for c in category_sales %}
+      <div>
+        <div class="hbar-meta">
+          <span class="font-bold">{{ c.category_name }}</span>
+          <span class="mono">{{ "{:,.2f}".format(c.revenue) }} ฿ ({{ c.sold_qty }} เล่ม)</span>
+        </div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:{{ ((c.revenue / max_cat.v) * 100) | round | int }}%;"></div></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+      <div class="empty">ยังไม่มียอดขาย</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Query 2: Low stock vs min_stock (Book, Publisher) -->
+<div class="card card-flush mb-3">
+  <div class="card-head">
+    <h2 class="section-title" style="margin:0;">2. หนังสือใกล้หมดสต็อกเทียบเกณฑ์ขั้นต่ำ (Book, Publisher)</h2>
+    <span class="badge badge-danger">{{ low_stock|length }} รายการ</span>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>ISBN</th><th>ชื่อหนังสือ</th><th>สำนักพิมพ์</th><th class="num">คงเหลือ</th><th class="num">ขั้นต่ำ</th><th class="num">ควรเติมอย่างน้อย</th></tr></thead>
+      <tbody>
+        {% for b in low_stock %}
+        <tr class="row-low">
+          <td class="mono text-xs">{{ b.isbn }}</td>
+          <td class="font-bold">{{ b.title }}</td>
+          <td class="text-sm">{{ b.pub_name }}</td>
+          <td class="num font-bold" style="color:var(--danger);">{{ b.stock_qty }}</td>
+          <td class="num">{{ b.min_stock }}</td>
+          <td class="num font-bold">+{{ (b.min_stock - b.stock_qty) if (b.min_stock - b.stock_qty) > 0 else 1 }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">สต็อกหนังสือทุกรายการเพียงพอ ✓</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Query 3: Top customers (Customer, Orders) -->
+<div class="card card-flush mb-3">
+  <div class="card-head">
+    <h2 class="section-title" style="margin:0;">3. อันดับลูกค้าประจำตามยอดซื้อรวมและแต้มสะสม (Customer, Orders)</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>อันดับ</th><th>รหัสนักศึกษา</th><th>ชื่อ-นามสกุล</th><th>เบอร์โทร</th><th class="num">จำนวนบิล</th><th class="num">ยอดซื้อรวม (฿)</th><th class="num">แต้มสะสม</th></tr></thead>
+      <tbody>
+        {% for c in top_customers %}
+        <tr>
+          <td class="mono font-bold">#{{ loop.index }}</td>
+          <td class="mono">{{ c.student_code or '-' }}</td>
+          <td class="font-bold">{{ c.name }}</td>
+          <td class="mono text-sm">{{ c.phone }}</td>
+          <td class="num">{{ c.bill_count }}</td>
+          <td class="num mono font-bold">{{ "{:,.2f}".format(c.lifetime_spent) }}</td>
+          <td class="num"><span class="badge badge-pink">{{ c.points }} แต้ม</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty">ยังไม่มีข้อมูลสมาชิก</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card card-flush">
+  <div class="card-head">
+    <h2 class="section-title" style="margin:0;">รายการบิลขายทั้งหมดในช่วงเวลาที่เลือก ({{ orders|length }} บิล)</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>บิล #</th><th>วันที่-เวลา</th><th>ลูกค้า</th><th>ช่องทาง</th><th class="num">ก่อนลด</th><th class="num">ส่วนลด</th><th class="num">ยอดสุทธิ</th><th class="num">แต้มที่ได้</th></tr></thead>
+      <tbody>
+        {% for o in orders %}
+        <tr>
+          <td class="mono font-bold"><a href="{{ url_for('receipt', order_id=o.order_id) }}">#{{ o.order_id }}</a></td>
+          <td class="text-sm">{{ o.order_date }}</td>
+          <td>{{ o.customer_name or 'ลูกค้าทั่วไป' }}</td>
+          <td><span class="badge {% if o.order_channel == 'ONLINE' %}badge-pink{% else %}badge-blue{% endif %}">{{ o.order_channel }}</span></td>
+          <td class="num mono">{{ "{:,.2f}".format(o.subtotal) }}</td>
+          <td class="num mono">{{ "{:,.2f}".format(o.discount_amount) }}</td>
+          <td class="num mono font-bold">{{ "{:,.2f}".format(o.total_price) }}</td>
+          <td class="num">+{{ o.points_earned }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">ไม่พบบิลขายในช่วงเวลานี้</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

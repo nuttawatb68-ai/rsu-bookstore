@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}ภาพรวมร้าน | {{ shop_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Back-office Dashboard • {{ role_labels.get(current_user.role) }}</div>
+    <h1 class="page-title">ภาพรวม{{ shop_name }}</h1>
+    <p class="page-desc">สรุปยอดขายวันนี้ แนวโน้ม 7 วันล่าสุด ยอดขายแยกหมวดหมู่ และรายการที่ต้องจัดการ</p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <a href="{{ url_for('pos') }}" class="btn btn-primary">+ เปิดขายหน้าร้าน POS</a>
+    <a href="{{ url_for('reports') }}" class="btn btn-blue">รายงาน SQL &amp; CSV</a>
+  </div>
+</div>
+
+<div class="grid grid-4 mb-3">
+  <div class="kpi pink">
+    <div class="kpi-label">ยอดขายวันนี้</div>
+    <div class="kpi-val">{{ "{:,.2f}".format(sales_today.total) }} ฿</div>
+    <div class="kpi-sub">{{ sales_today.cnt }} บิลที่สำเร็จ</div>
+  </div>
+  <div class="kpi blue">
+    <div class="kpi-label">ยอดขายสะสมทั้งหมด</div>
+    <div class="kpi-val">{{ "{:,.2f}".format(sales_all.total) }} ฿</div>
+    <div class="kpi-sub">รวม {{ sales_all.cnt }} บิล (ไม่รวมบิลยกเลิก)</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">หนังสือในคลัง</div>
+    <div class="kpi-val">{{ total_books.cnt }} ชื่อเรื่อง</div>
+    <div class="kpi-sub">คงเหลือรวม {{ total_books.qty }} เล่ม • ใกล้หมด {{ low_stock_books|length }} เรื่อง</div>
+  </div>
+  <div class="kpi pink">
+    <div class="kpi-label">สมาชิกนักศึกษา</div>
+    <div class="kpi-val">{{ total_members.cnt }} คน</div>
+    <div class="kpi-sub">จองออนไลน์รอดำเนินการ {{ pending_res|length }} รายการ</div>
+  </div>
+</div>
+
+<div class="grid grid-asym mb-3">
+  <div class="card">
+    <div class="flex justify-between items-center mb-2">
+      <h2 class="section-title" style="margin:0;">ยอดขาย 7 วันล่าสุด</h2>
+      <span class="text-xs text-muted">เฉพาะบิลสถานะ COMPLETED</span>
+    </div>
+    {% set max_val = namespace(v=1) %}
+    {% for d in daily_sales %}
+      {% if d.total > max_val.v %}{% set max_val.v = d.total %}{% endif %}
+    {% endfor %}
+    <div class="bar-chart">
+      {% for d in daily_sales %}
+        {% set pct = ((d.total / max_val.v) * 100) | round | int %}
+        <div class="bar-col" title="{{ d.date }}: {{ '{:,.2f}'.format(d.total) }} ฿">
+          <div class="bar-val">{% if d.total > 0 %}{{ "{:,.0f}".format(d.total) }}{% else %}-{% endif %}</div>
+          <div class="bar-track"><div class="bar-fill" style="height:{{ pct if d.total > 0 else 2 }}%;"></div></div>
+          <div class="bar-lbl mono">{{ d.date }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">ยอดขายแยกตามหมวดหมู่</h2>
+    {% set max_cat = namespace(v=1) %}
+    {% for c in category_sales %}
+      {% if c.revenue > max_cat.v %}{% set max_cat.v = c.revenue %}{% endif %}
+    {% endfor %}
+    {% if category_sales %}
+    <div class="hbar-list">
+      {% for c in category_sales %}
+        <div>
+          <div class="hbar-meta">
+            <span>{{ c.category_name }}</span>
+            <span class="mono font-bold">{{ "{:,.0f}".format(c.revenue) }}฿ ({{ c.sold_qty }})</span>
+          </div>
+          <div class="hbar-track">
+            <div class="hbar-fill" style="width:{{ ((c.revenue / max_cat.v) * 100) | round | int }}%;"></div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    {% else %}
+      <div class="empty">ยังไม่มียอดขาย</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">แจ้งเตือนหนังสือใกล้หมดสต็อก ({{ low_stock_books|length }})</h2>
+      <a href="{{ url_for('books', low=1) }}" class="btn btn-pink btn-sm">ดูทั้งหมด</a>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead><tr><th>หนังสือ</th><th>สำนักพิมพ์</th><th class="num">คงเหลือ / เกณฑ์</th></tr></thead>
+        <tbody>
+          {% for b in low_stock_books[:6] %}
+          <tr class="row-low">
+            <td><div class="font-bold text-sm">{{ b.title }}</div><div class="mono text-xs text-muted">{{ b.isbn }}</div></td>
+            <td class="text-xs text-muted">{{ b.pub_name }}</td>
+            <td class="num"><span class="badge badge-danger">{{ b.stock_qty }} / {{ b.min_stock }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="empty">สต็อกหนังสือทุกเล่มอยู่ในเกณฑ์ปกติ ✓</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card card-flush">
+    <div class="card-head">
+      <h2 class="section-title" style="margin:0;">รายการจองออนไลน์ล่าสุด</h2>
+      <a href="{{ url_for('reservations') }}" class="btn btn-blue btn-sm">จัดการการจอง</a>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead><tr><th>รหัส</th><th>ผู้จอง / หนังสือ</th><th>สถานะ</th></tr></thead>
+        <tbody>
+          {% for r in pending_res %}
+          <tr>
+            <td class="mono font-bold">{{ r.pickup_code }}</td>
+            <td><div class="font-bold text-sm">{{ r.title }}</div><div class="text-xs text-muted">{{ r.customer_name }} • {{ r.quantity }} เล่ม</div></td>
+            <td>
+              <span class="badge {% if r.status == 'READY' %}badge-success{% else %}badge-warning{% endif %}">{{ status_labels[r.status] }}</span>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="empty">ไม่มีรายการจองที่รอดำเนินการ</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card card-flush mt-4">
+  <div class="card-head">
+    <h2 class="section-title" style="margin:0;">บิลขายล่าสุด</h2>
+    <a href="{{ url_for('orders') }}" class="btn btn-sm">ดูประวัติบิลทั้งหมด</a>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>บิล #</th><th>วันที่</th><th>ลูกค้า</th><th>ช่องทาง</th><th class="num">ยอดสุทธิ</th><th>สถานะ</th><th></th></tr></thead>
+      <tbody>
+        {% for o in recent_orders %}
+        <tr class="{% if o.status == 'VOIDED' %}row-void{% endif %}">
+          <td class="mono font-bold">#{{ o.order_id }}</td>
+          <td class="text-sm">{{ o.order_date }}</td>
+          <td>{{ o.customer_name or 'ลูกค้าทั่วไป' }}</td>
+          <td><span class="badge {% if o.order_channel == 'ONLINE' %}badge-pink{% else %}badge-blue{% endif %}">{{ o.order_channel }}</span></td>
+          <td class="num font-bold">{{ "{:,.2f}".format(o.total_price) }} ฿</td>
+          <td><span class="badge {% if o.status == 'COMPLETED' %}badge-success{% else %}badge-danger{% endif %}">{{ o.status }}</span></td>
+          <td style="text-align:right;"><a href="{{ url_for('receipt', order_id=o.order_id) }}" class="btn btn-sm">ใบเสร็จ</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty">ยังไม่มีบิลขาย</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
