@@ -677,7 +677,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
   overflow: hidden;
 }
 [data-theme="dark"] .progress-track { background: rgba(15, 20, 34, 0.55); }
-.progress-fill { height: 100%; border-radius: 999px; background: var(--pink-strong); transition: width .3s ease; }
+.progress-fill { width: 0; height: 100%; border-radius: 999px; background: var(--pink-strong); transition: width .3s ease; }
 
 /* ---------- POS Layout ---------- */
 .pos-layout {

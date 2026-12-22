@@ -49,6 +49,13 @@
     });
   }
 
+  document.querySelectorAll(".progress-fill[data-progress]").forEach((bar) => {
+    const progress = Number(bar.dataset.progress);
+    if (Number.isFinite(progress)) {
+      bar.style.width = `${Math.max(0, Math.min(100, progress))}%`;
+    }
+  });
+
   // ---------- 2) Mobile Nav Drawer ----------
   const navToggle = document.getElementById("nav-toggle");
   const navLinks = document.getElementById("nav-links");

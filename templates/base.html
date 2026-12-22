@@ -111,10 +111,10 @@
         <div class="font-bold">{{ course_label }}</div>
         <div class="team-chips">
           {% for m in team_members %}
-            <span class="team-chip">{{ m.name }} <span class="text-xs text-muted">({{ m.role }})</span></span>
+            <span class="team-chip">{{ m.name }}{% if m.role is defined and m.role %} <span class="text-xs text-muted">({{ m.role }})</span>{% endif %}</span>
           {% endfor %}
         </div>
-        <div class="mt-2 text-xs">© {{ current_year }} {{ shop_name }} — แก้ไขข้อมูลร้านและรายชื่อทีมได้ที่ <code class="mono">config.py</code></div>
+        <div class="mt-2 text-xs">© {{ current_year }} Rungsit University</div>
       </div>
     </div>
   </footer>
